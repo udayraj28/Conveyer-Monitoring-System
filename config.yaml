@@ -1,0 +1,101 @@
+# Conveyor Monitoring System - configuration
+# All relative paths are resolved against the folder that contains this file.
+# Coordinates marked "normalized: true" are fractions of the frame (0..1), so the
+# same file works for any video resolution. Use normalized: false for pixel values.
+
+# ----------------------------------------------------------------------------
+# Detector
+# ----------------------------------------------------------------------------
+model_path: models/yolov8x-oiv7.pt   # Open Images V7 YOLOv8x (601 classes, has 'Box'). Alternatives: models/yolo11n.pt (COCO, auto-downloaded) or your own .pt
+device: auto                    # auto | cpu | cuda | cuda:0 ...  (auto = CUDA if available, else CPU)
+imgsz: 640                      # inference image size
+confidence_threshold: 0.35
+iou_threshold: 0.5              # NMS IoU threshold
+# Which classes are COUNTED and SPEED-MEASURED (null = all). With yolov8x-oiv7.pt: 62 = Box.
+# With COCO weights (yolo11n.pt) there is NO box class; parcels come out as proxies such as
+# 'suitcase' (28) / 'book' (73) - see README "Model classes and limitations".
+# Detections of every other class are still masked out of the belt ROI so they cannot bias belt speed.
+allowed_class_ids: [62]
+tracker_config: bytetrack.yaml  # Ultralytics built-in ByteTrack config, or a path to your own yaml
+
+# ----------------------------------------------------------------------------
+# Video input
+# ----------------------------------------------------------------------------
+video_source: file              # file | webcam | rtsp
+video_path: videos/conveyor.mp4 # used when video_source = file
+camera_index: 0                 # used when video_source = webcam
+stream_url: ""                  # used when video_source = rtsp; if empty, env var RTSP_URL (see .env)
+
+# ----------------------------------------------------------------------------
+# Counting
+# ----------------------------------------------------------------------------
+counting_line:                  # vertical line in the middle of the belt, drawn top -> bottom
+  p1: [0.5, 0.15]
+  p2: [0.5, 0.95]
+  normalized: true
+# any | positive | negative.
+# With the line drawn p1 -> p2, "positive" means crossing towards the side the vector
+# (dy, -dx) points to. For the default line (p1 top, p2 bottom) positive = left -> right.
+counting_direction: negative    # videos/conveyor.mp4: parcels travel right -> left = negative for this line
+counting_hysteresis_px: 6.0     # dead-band either side of the line; jitter inside it is ignored
+min_track_hits: 3               # frames a track must be seen before it is "confirmed" and may be counted
+max_lost_seconds: 1.5           # a lost track is forgotten after this long without a detection
+track_history_length: 40        # positions kept per track for trail drawing
+
+# ----------------------------------------------------------------------------
+# Belt ROI and optical flow (independent belt speed)
+# ----------------------------------------------------------------------------
+belt_roi:                       # must cover ONLY belt surface (no static frame, rails or overlays)
+  polygon: [[0.02, 0.33], [0.97, 0.50], [0.97, 0.80], [0.02, 0.45]]   # belt surface of videos/conveyor.mp4 (trapezoid: perspective)
+  # rect: [0.05, 0.55, 0.95, 0.95]   # alternative: x1, y1, x2, y2 (used if polygon is absent)
+  normalized: true
+belt_motion_direction: [-1.0, -0.15]  # image-space direction the belt travels (x right, y down); need not be normalised
+
+optical_flow_parameters:
+  max_corners: 200              # goodFeaturesToTrack
+  quality_level: 0.01
+  min_distance: 7
+  block_size: 7
+  win_size: 21                  # LK window (pixels, square)
+  max_level: 3                  # LK pyramid levels
+  max_lk_error: 25.0            # reject LK points with larger tracking error
+  fb_max_error_px: 1.0          # forward-backward consistency check (0 disables)
+  max_displacement_px: 60.0     # reject per-frame vectors longer than this
+  outlier_mad_k: 3.0            # reject vectors further than k * 1.4826 * MAD from the median vector
+  outlier_min_tolerance_px: 0.5
+  min_valid_features: 12        # fewer inliers than this => measurement is INVALID (not zero)
+  min_inlier_ratio: 0.5
+  reinit_min_points: 40         # re-detect features when survivors drop below this
+  reinit_interval_frames: 30    # ... or at least this often
+  object_mask_margin_px: 12     # padding around object boxes excluded from belt features
+
+belt_smoothing_window_seconds: 1.0   # median over this window of valid samples
+stopped_threshold: 5.0          # px/s. |belt speed| below this counts as "not moving" (always evaluated in pixel space)
+stopped_persistence_seconds: 1.0     # must stay below threshold this long (with valid data) before STOPPED is reported
+
+# ----------------------------------------------------------------------------
+# Object speed
+# ----------------------------------------------------------------------------
+speed_window_seconds: 1.0       # rolling window for the regression
+speed_min_samples: 5            # minimum points in the window
+speed_method: theil_sen         # theil_sen (robust) | ols (least squares)
+speed_smoothing_alpha: 0.5      # EMA weight of the newest estimate (1.0 = no smoothing)
+speed_stale_seconds: 0.5        # history older than this gap is discarded (track was not seen)
+
+# ----------------------------------------------------------------------------
+# Calibration (optional) - needed for metres/second. Never guessed.
+# Provide >= 4 image points (pixels) and the SAME points in conveyor-plane
+# coordinates (metres). Both null = uncalibrated, only px/s is available.
+# ----------------------------------------------------------------------------
+calibration_image_points: null  # e.g. [[212, 410], [1068, 405], [1190, 690], [95, 702]]
+calibration_world_points: null  # e.g. [[0.0, 0.0], [1.2, 0.0], [1.2, 0.8], [0.0, 0.8]]
+speed_unit: px/s                # px/s | m/s  (m/s requires valid calibration)
+
+# ----------------------------------------------------------------------------
+# Output
+# ----------------------------------------------------------------------------
+output_directory: outputs
+annotated_video_enabled: false
+csv_logging_enabled: true
+draw_optical_flow: true
+flow_vector_scale: 10.0         # per-frame vectors are tiny; this magnifies them for display only

@@ -1,0 +1,11 @@
+# Core runtime. Lower bounds are the versions this project was developed against
+# (see docs/IMPLEMENTATION.md); newer minor versions are expected to work but are untested.
+numpy>=1.24
+scipy>=1.10
+opencv-python>=4.8        # if you already have opencv-python-headless installed, keep only one of the two
+ultralytics>=8.3.0        # YOLO11 + ByteTrack; pulls in torch/torchvision
+pyyaml>=6.0
+pandas>=2.0
+plotly>=5.18
+streamlit>=1.68           # developed against 1.68.0: st.fragment(run_every=...) and width="stretch" are used
+pytest>=8.0

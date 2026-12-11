@@ -1,0 +1,23 @@
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+*.egg-info/
+
+# Local environment settings (never commit real camera URLs or credentials)
+.env
+
+# Model weights: yolov8x-oiv7.pt is 131 MB, above GitHub's 100 MB file limit.
+# Place weights in models/ locally (see README, section 18).
+models/*
+!models/.gitkeep
+
+# Generated outputs
+outputs/reports/*
+outputs/logs/*
+!outputs/**/.gitkeep
+
+# videos/ is tracked on purpose (input videos are submitted with the code)
+
+outputs/annotated/*
+!outputs/annotated/.gitkeep
